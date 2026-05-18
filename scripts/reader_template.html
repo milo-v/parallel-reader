@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La Confession d'un enfant du siècle — Alfred de Musset</title>
+<style>
+/* ── Reset & base ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:         #faf9f7;
+  --surface:    #f3f1ec;
+  --border:     #ddd8cf;
+  --text:       #1a1a1a;
+  --text-muted: #6b6560;
+  --accent:     #8b4513;
+  --accent-bg:  #f9f0e8;
+  --en-bg:      #f0f4f8;
+  --en-border:  #b8ccd8;
+  --en-text:    #2a3a4a;
+  --sidebar-w:  260px;
+  --max-prose:  680px;
+  --font-size:  1.05rem;
+  --line-height:1.8;
+}
+
+body {
+  font-family: Georgia, 'Times New Roman', serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+}
+
+/* ── Layout ── */
+#app { display: flex; min-height: 100vh; }
+
+/* ── Sidebar ── */
+#sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+#sidebar-header {
+  padding: 1.2rem 1rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+}
+
+#sidebar-header h1 {
+  font-size: 0.9rem;
+  font-weight: bold;
+  line-height: 1.3;
+  color: var(--accent);
+}
+
+#sidebar-header p {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.2rem;
+  font-style: italic;
+}
+
+#chapter-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.5rem 0;
+}
+
+.part-header {
+  font-size: 0.7rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: 0.8rem 1rem 0.3rem;
+}
+
+.ch-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.35rem 1rem 0.35rem 1.4rem;
+  font-size: 0.82rem;
+  font-family: inherit;
+  color: var(--text);
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.ch-btn:hover { background: var(--border); }
+.ch-btn.active {
+  border-left-color: var(--accent);
+  background: var(--accent-bg);
+  font-weight: bold;
+  color: var(--accent);
+}
+
+/* ── Main content ── */
+#main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ── Toolbar ── */
+#toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0.6rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+#toolbar select {
+  display: none; /* shown only on mobile */
+  font-family: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  max-width: 200px;
+}
+
+#toolbar-title {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  flex: 1;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tb-btn {
+  font-family: inherit;
+  font-size: 0.82rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.tb-btn:hover { background: var(--border); }
+.tb-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+#progress {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ── Prose area ── */
+#content {
+  max-width: calc(var(--max-prose) + 3rem);
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+  width: 100%;
+}
+
+.chapter-heading {
+  font-size: 0.8rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  margin: 3rem 0 1.2rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.chapter-heading:first-child { margin-top: 0; }
+
+/* ── Paragraph block ── */
+.para-block {
+  margin-bottom: 0.15rem;
+}
+
+.fr-para {
+  padding: 0.5rem 0.6rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.12s;
+  border-left: 3px solid transparent;
+}
+
+.fr-para:hover {
+  background: var(--accent-bg);
+  border-left-color: var(--accent);
+}
+
+.fr-para.open {
+  background: var(--accent-bg);
+  border-left-color: var(--accent);
+}
+
+/* ── English translation panel ── */
+.en-panel {
+  display: none;
+  margin: 0.2rem 0 0.7rem 0.6rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--en-bg);
+  border-left: 3px solid var(--en-border);
+  border-radius: 0 4px 4px 0;
+  color: var(--en-text);
+  font-size: 0.95rem;
+  line-height: 1.75;
+  font-style: italic;
+}
+
+.en-panel.visible { display: block; }
+
+.en-label {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--en-border);
+  margin-bottom: 0.35rem;
+  font-style: normal;
+}
+
+/* ── Show-all mode ── */
+body.show-all .en-panel { display: block; }
+
+/* ── Keyboard hint ── */
+#hint {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.7rem;
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+/* ── Mobile ── */
+@media (max-width: 700px) {
+  #sidebar { display: none; }
+  #toolbar select { display: block; }
+  #content { padding: 1.2rem 1rem 3rem; }
+  .chapter-heading { margin-top: 2rem; }
+  #hint { display: none; }
+}
+
+/* ── Scrollbar styling ── */
+#sidebar::-webkit-scrollbar,
+#chapter-list::-webkit-scrollbar { width: 5px; }
+#sidebar::-webkit-scrollbar-thumb,
+#chapter-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- Sidebar (desktop) -->
+  <nav id="sidebar" aria-label="Navigation des chapitres">
+    <div id="sidebar-header">
+      <h1>La Confession d'un enfant du siècle</h1>
+      <p>Alfred de Musset</p>
+    </div>
+    <div id="chapter-list"></div>
+  </nav>
+
+  <!-- Main -->
+  <div id="main">
+    <div id="toolbar">
+      <!-- Mobile chapter selector -->
+      <select id="mobile-select" aria-label="Choisir un chapitre"></select>
+
+      <span id="toolbar-title"></span>
+
+      <button class="tb-btn" id="btn-toggle-all" title="Afficher/masquer toutes les traductions">
+        Tout afficher
+      </button>
+      <button class="tb-btn" id="btn-close-all" title="Fermer toutes les traductions ouvertes">
+        Tout fermer
+      </button>
+      <span id="progress"></span>
+    </div>
+
+    <div id="content" role="main"></div>
+  </div>
+
+</div>
+
+<div id="hint">cliquer = traduction · Échap = tout fermer</div>
+
+<script>
+// ── Data ──
+const DATA = __DATA__;
+const META = __META__;
+
+// ── Group data by (part, chapter) ──
+const chapters = {};
+const chapterOrder = [];
+for (const item of DATA) {
+  const key = `${item.part}-${item.chapter}`;
+  if (!chapters[key]) {
+    chapters[key] = [];
+    chapterOrder.push(key);
+  }
+  chapters[key].push(item);
+}
+
+// ── State ──
+let currentChapterKey = chapterOrder[0];
+let showAll = false;
+
+// ── Sidebar / mobile select ──
+const partNames = {
+  1: "Première partie",
+  2: "Deuxième partie",
+  3: "Troisième partie",
+  4: "Quatrième partie",
+  5: "Cinquième partie",
+};
+
+const APPROXIMATE_PARTS = new Set(); // no approximate parts
+
+function buildNav() {
+  const list = document.getElementById("chapter-list");
+  const sel  = document.getElementById("mobile-select");
+  list.innerHTML = "";
+  sel.innerHTML  = "";
+
+  let currentPart = null;
+  for (const m of META) {
+    const key = `${m.part}-${m.chapter}`;
+
+    if (m.part !== currentPart) {
+      currentPart = m.part;
+      const ph = document.createElement("div");
+      ph.className = "part-header";
+      ph.textContent = partNames[m.part] || `Partie ${m.part}`;
+      list.appendChild(ph);
+
+      const og = document.createElement("optgroup");
+      og.label = partNames[m.part] || `Partie ${m.part}`;
+      sel.appendChild(og);
+    }
+
+    const btn = document.createElement("button");
+    btn.className = "ch-btn";
+    btn.dataset.key = key;
+    btn.textContent = `Chapitre ${m.chapter}`;
+    btn.addEventListener("click", () => navigateTo(key));
+    list.appendChild(btn);
+
+    const opt = document.createElement("option");
+    opt.value = key;
+    opt.textContent = `Ch. ${m.chapter} — ${partNames[m.part]}`;
+    sel.lastElementChild.appendChild(opt);
+  }
+}
+
+function updateNavActive(key) {
+  document.querySelectorAll(".ch-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.key === key);
+    if (b.dataset.key === key) b.scrollIntoView({ block: "nearest" });
+  });
+  document.getElementById("mobile-select").value = key;
+}
+
+// ── Render chapter ──
+function renderChapter(key) {
+  const content = document.getElementById("content");
+  const items   = chapters[key];
+  if (!items) return;
+
+  const [part, ch] = key.split("-");
+  const partName   = partNames[parseInt(part)] || `Partie ${part}`;
+
+  content.innerHTML = "";
+
+  const heading = document.createElement("div");
+  heading.className = "chapter-heading";
+  heading.id = "chapter-top";
+  const isApprox = APPROXIMATE_PARTS.has(parseInt(part));
+  heading.textContent = `${partName} — Chapitre ${ch}`;
+  if (isApprox) {
+    const note = document.createElement("span");
+    note.style.cssText = "font-size:0.65rem;margin-left:0.7em;color:#a08060;font-style:italic;text-transform:none;letter-spacing:0;font-weight:normal;";
+    note.textContent = "(traductions approximatives — édition 1836)";
+    heading.appendChild(note);
+  }
+  content.appendChild(heading);
+
+  document.getElementById("toolbar-title").textContent =
+    `${partName} — Chapitre ${ch}`;
+  document.getElementById("progress").textContent =
+    `${items.length} §`;
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+
+    const block = document.createElement("div");
+    block.className = "para-block";
+    block.dataset.idx = i;
+
+    const fr = document.createElement("p");
+    fr.className = "fr-para";
+    fr.textContent = item.fr;
+    fr.setAttribute("role", "button");
+    fr.setAttribute("tabindex", "0");
+    fr.setAttribute("aria-expanded", "false");
+    fr.addEventListener("click", () => toggleTranslation(fr, en));
+    fr.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleTranslation(fr, en);
+      }
+    });
+
+    const en = document.createElement("div");
+    en.className = "en-panel";
+    if (item.en) {
+      const label = document.createElement("span");
+      label.className = "en-label";
+      label.textContent = "English";
+      en.appendChild(label);
+      const txt = document.createElement("span");
+      txt.textContent = item.en;
+      en.appendChild(txt);
+    } else {
+      en.innerHTML = '<span class="en-label">English</span><em style="opacity:0.5">[traduction non disponible]</em>';
+    }
+
+    block.appendChild(fr);
+    block.appendChild(en);
+    content.appendChild(block);
+  }
+
+  currentChapterKey = key;
+  updateNavActive(key);
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function toggleTranslation(frEl, enEl) {
+  const isOpen = frEl.classList.contains("open");
+  frEl.classList.toggle("open", !isOpen);
+  enEl.classList.toggle("visible", !isOpen);
+  frEl.setAttribute("aria-expanded", String(!isOpen));
+}
+
+// ── Navigation ──
+function navigateTo(key) {
+  if (!chapters[key]) return;
+  renderChapter(key);
+}
+
+function navigateRelative(delta) {
+  const idx = chapterOrder.indexOf(currentChapterKey);
+  const next = chapterOrder[idx + delta];
+  if (next) navigateTo(next);
+}
+
+// ── Toolbar buttons ──
+document.getElementById("btn-toggle-all").addEventListener("click", () => {
+  showAll = !showAll;
+  document.body.classList.toggle("show-all", showAll);
+  document.getElementById("btn-toggle-all").classList.toggle("active", showAll);
+  document.getElementById("btn-toggle-all").textContent =
+    showAll ? "Tout masquer" : "Tout afficher";
+  // Keep individual open states in sync when disabling show-all
+  if (!showAll) {
+    document.querySelectorAll(".fr-para.open").forEach(fr => {
+      const en = fr.nextElementSibling;
+      en.classList.add("visible");
+    });
+  }
+});
+
+document.getElementById("btn-close-all").addEventListener("click", () => {
+  showAll = false;
+  document.body.classList.remove("show-all");
+  document.getElementById("btn-toggle-all").classList.remove("active");
+  document.getElementById("btn-toggle-all").textContent = "Tout afficher";
+  document.querySelectorAll(".fr-para.open").forEach(fr => {
+    fr.classList.remove("open");
+    fr.setAttribute("aria-expanded", "false");
+    fr.nextElementSibling.classList.remove("visible");
+  });
+});
+
+document.getElementById("mobile-select").addEventListener("change", e => {
+  navigateTo(e.target.value);
+});
+
+// ── Keyboard shortcuts ──
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.key === "Escape") {
+    document.getElementById("btn-close-all").click();
+  }
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+    if (!e.altKey) return;
+    e.preventDefault();
+    navigateRelative(1);
+  }
+  if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+    if (!e.altKey) return;
+    e.preventDefault();
+    navigateRelative(-1);
+  }
+});
+
+// ── Init ──
+buildNav();
+renderChapter(chapterOrder[0]);
+</script>
+</body>
+</html>
