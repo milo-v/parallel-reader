@@ -281,6 +281,57 @@ body.show-all .en-panel { display: block; }
 #chapter-list::-webkit-scrollbar { width: 5px; }
 #sidebar::-webkit-scrollbar-thumb,
 #chapter-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── Conjugation popup ── */
+#conj-popup {
+  position: fixed;
+  z-index: 100;
+  display: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.15);
+  padding: 0.45rem 0.6rem;
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+#conj-popup.visible { display: flex; }
+
+#conj-info {
+  color: var(--text);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#conj-btn {
+  font-family: inherit;
+  font-size: 0.78rem;
+  padding: 0.22rem 0.6rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+#conj-btn:hover { opacity: 0.85; }
+
+#conj-dismiss {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0 0.1rem;
+}
 </style>
 </head>
 <body>
@@ -319,6 +370,12 @@ body.show-all .en-panel { display: block; }
 </div>
 
 <div id="hint">cliquer = traduction · Échap = tout fermer</div>
+
+<div id="conj-popup" role="tooltip" aria-live="polite">
+  <span id="conj-info"></span>
+  <button id="conj-btn" style="display:none">Conjugaison</button>
+  <button id="conj-dismiss" aria-label="Fermer">✕</button>
+</div>
 
 <script>
 // ── Data ──
@@ -537,6 +594,159 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     navigateRelative(-1);
   }
+});
+
+// ── Conjugation popup ──
+const conjPopup   = document.getElementById("conj-popup");
+const conjInfo    = document.getElementById("conj-info");
+const conjBtn     = document.getElementById("conj-btn");
+const conjDismiss = document.getElementById("conj-dismiss");
+
+let conjInfinitive = "";
+let conjAbort = null;
+
+function positionPopup(rect) {
+  conjPopup.classList.add("visible");
+  const pw = conjPopup.offsetWidth || 260;
+  const ph = conjPopup.offsetHeight || 40;
+  const mid = (rect.left + rect.right) / 2;
+  let left = mid - pw / 2;
+  let top  = rect.top + window.scrollY - ph - 8;
+  left = Math.max(8, Math.min(left, window.innerWidth - pw - 8));
+  if (rect.top - ph - 8 < 8) top = rect.bottom + window.scrollY + 8;
+  conjPopup.style.left = `${left}px`;
+  conjPopup.style.top  = `${top}px`;
+}
+
+function hideConjPopup() {
+  conjPopup.classList.remove("visible");
+  conjInfinitive = "";
+  if (conjAbort) { conjAbort.abort(); conjAbort = null; }
+}
+
+function isInsideFrPara(node) {
+  let el = node instanceof Element ? node : node?.parentElement;
+  while (el) {
+    if (el.classList?.contains("fr-para")) return true;
+    el = el.parentElement;
+  }
+  return false;
+}
+
+async function lookupVerbForm(word, signal) {
+  const url = `https://fr.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(word)}&prop=text&format=json&origin=*`;
+  const resp = await fetch(url, { signal });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  if (data.error) return null;
+
+  const doc = new DOMParser().parseFromString(data.parse.text["*"], "text/html");
+
+  // Restrict to the French language section (h2 id="Français") only
+  let inFrench = false;
+  let frText = "";
+  const frFormEls = [];
+  for (const el of doc.body.querySelectorAll("h2, h3, h4, li, dd")) {
+    if (el.tagName === "H2") {
+      inFrench = el.id === "Français";
+      continue;
+    }
+    if (!inFrench) continue;
+    frText += " " + el.textContent;
+    if (el.tagName === "LI" || el.tagName === "DD") frFormEls.push(el);
+  }
+  if (!frText.trim()) return null;
+
+  for (const el of frFormEls) {
+    const text = el.textContent.trim();
+
+    // "Xème personne du singulier/pluriel [tense desc] (de|du verbe) [infinitive]"
+    // Two formats exist: "...de être" and "...du verbe souffrir"
+    const m = text.match(
+      /(?:première|deuxième|troisième)\s+personne\s+du\s+(?:singulier|pluriel)\s+(.*?)\s+(?:du\s+verbe|de)\s+([\wàâéèêëîïôùûüœç-]+)/i
+    );
+    if (m) {
+      const tense = m[1]
+        .replace(/^de\s+l.\s*/i, "")  // strip "de l'" (any apostrophe variant)
+        .replace(/^du\s+/i, "")
+        .replace(/^de\s+/i, "")
+        .trim();
+      return { infinitive: m[2], tense };
+    }
+
+    // Participles / gerund
+    const pm = text.match(
+      /^(participe\s+passé|participe\s+présent|gérondif)[^.]*?(?:du\s+verbe|de)\s+([\wàâéèêëîïôùûüœç-]+)/i
+    );
+    if (pm) return { infinitive: pm[2], tense: pm[1] };
+  }
+
+  // Check if the word is a verb infinitive in the French section
+  if (/\bVerbe\b/.test(frText) && !/[Ff]orme\s+de\s+verbe/.test(frText)) {
+    return { infinitive: word, tense: null };
+  }
+
+  return null;
+}
+
+async function handleSelectionEnd(e) {
+  if (conjPopup.contains(e.target)) return;
+
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) { hideConjPopup(); return; }
+
+  const word = sel.toString().trim().replace(/[«»"""''.,!?;:()[\]{}<>\n]/g, "").trim();
+  if (!word || /\s/.test(word) || word.length < 2) { hideConjPopup(); return; }
+
+  if (!isInsideFrPara(sel.anchorNode)) { hideConjPopup(); return; }
+
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+
+  // Show loading state immediately
+  conjInfinitive = "";
+  conjBtn.style.display = "none";
+  conjInfo.innerHTML = `<em style="opacity:0.5">…</em>`;
+  positionPopup(rect);
+
+  if (conjAbort) conjAbort.abort();
+  conjAbort = new AbortController();
+  const { signal } = conjAbort;
+
+  try {
+    const result = await lookupVerbForm(word, signal);
+    if (signal.aborted) return;
+
+    if (!result) { hideConjPopup(); return; }
+
+    conjInfinitive = result.infinitive;
+    const tenseHtml = result.tense
+      ? ` <span style="color:var(--text-muted);font-weight:normal"> · ${result.tense}</span>`
+      : "";
+    conjInfo.innerHTML = `<strong>${result.infinitive}</strong>${tenseHtml}`;
+    conjBtn.style.display = "";
+
+  } catch (e) {
+    if (e.name !== "AbortError") hideConjPopup();
+  }
+}
+
+document.addEventListener("mouseup",  handleSelectionEnd);
+document.addEventListener("touchend", handleSelectionEnd);
+
+conjBtn.addEventListener("click", () => {
+  if (!conjInfinitive) return;
+  window.open(`https://www.wordreference.com/conj/frverbs.aspx?v=${encodeURIComponent(conjInfinitive)}`, "_blank", "noopener");
+  hideConjPopup();
+  window.getSelection()?.removeAllRanges();
+});
+
+conjDismiss.addEventListener("click", () => {
+  hideConjPopup();
+  window.getSelection()?.removeAllRanges();
+});
+
+document.addEventListener("mousedown", e => {
+  if (!conjPopup.contains(e.target)) hideConjPopup();
 });
 
 // ── Init ──
