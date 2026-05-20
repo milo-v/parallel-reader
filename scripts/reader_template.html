@@ -384,19 +384,23 @@ const META = __META__;
 
 // ── Group data by (part, chapter) ──
 const chapters = {};
-const chapterOrder = [];
 for (const item of DATA) {
   const key = `${item.part}-${item.chapter}`;
   if (!chapters[key]) {
     chapters[key] = [];
-    chapterOrder.push(key);
   }
   chapters[key].push(item);
 }
+const chapterOrder = META
+  .map(m => `${m.part}-${m.chapter}`)
+  .filter(key => chapters[key]);
 
 // ── State ──
 let currentChapterKey = chapterOrder[0];
 let showAll = false;
+let isRestoringPosition = false;
+
+const STORAGE_KEY = `parallel-reader:${document.title}:${chapterOrder[0] || "empty"}:${chapterOrder.length}`;
 
 // ── Sidebar / mobile select ──
 const partNames = {
@@ -454,7 +458,7 @@ function updateNavActive(key) {
 }
 
 // ── Render chapter ──
-function renderChapter(key) {
+function renderChapter(key, options = {}) {
   const content = document.getElementById("content");
   const items   = chapters[key];
   if (!items) return;
@@ -524,7 +528,19 @@ function renderChapter(key) {
 
   currentChapterKey = key;
   updateNavActive(key);
-  window.scrollTo({ top: 0, behavior: "instant" });
+
+  if (Number.isFinite(options.scrollY)) {
+    isRestoringPosition = true;
+    window.scrollTo({ top: options.scrollY, behavior: "instant" });
+    requestAnimationFrame(() => { isRestoringPosition = false; });
+  } else if (Number.isInteger(options.paraIndex)) {
+    isRestoringPosition = true;
+    scrollToParagraph(options.paraIndex);
+    requestAnimationFrame(() => { isRestoringPosition = false; });
+  } else {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    saveReadingPosition();
+  }
 }
 
 function toggleTranslation(frEl, enEl) {
@@ -532,6 +548,78 @@ function toggleTranslation(frEl, enEl) {
   frEl.classList.toggle("open", !isOpen);
   enEl.classList.toggle("visible", !isOpen);
   frEl.setAttribute("aria-expanded", String(!isOpen));
+}
+
+// ── Reading position persistence ──
+function getCurrentParagraphIndex() {
+  const toolbar = document.getElementById("toolbar");
+  const topEdge = (toolbar?.offsetHeight || 0) + 12;
+  let bestIndex = 0;
+  let bestDistance = Infinity;
+
+  document.querySelectorAll(".para-block").forEach(block => {
+    const rect = block.getBoundingClientRect();
+    const distance = Math.abs(rect.top - topEdge);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestIndex = Number(block.dataset.idx) || 0;
+    }
+  });
+
+  return bestIndex;
+}
+
+function saveReadingPosition() {
+  if (isRestoringPosition || !currentChapterKey) return;
+
+  const position = {
+    chapterKey: currentChapterKey,
+    paraIndex: getCurrentParagraphIndex(),
+    scrollY: window.scrollY,
+  };
+
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(position));
+  } catch (e) {
+    // Storage can be unavailable in private browsing or restricted embeds.
+  }
+}
+
+function getSavedPosition() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+
+    const position = JSON.parse(raw);
+    if (!position || !chapters[position.chapterKey]) return null;
+
+    return {
+      chapterKey: position.chapterKey,
+      paraIndex: Number.isInteger(position.paraIndex) ? position.paraIndex : 0,
+      scrollY: Number.isFinite(position.scrollY) ? position.scrollY : null,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function scrollToParagraph(index) {
+  const block = document.querySelector(`.para-block[data-idx="${index}"]`);
+  if (!block) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
+
+  const toolbar = document.getElementById("toolbar");
+  const offset = (toolbar?.offsetHeight || 0) + 12;
+  const top = block.getBoundingClientRect().top + window.scrollY - offset;
+  window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+}
+
+function restoreSavedPosition() {
+  const position = getSavedPosition();
+  if (!position) return null;
+  return position;
 }
 
 // ── Navigation ──
@@ -577,6 +665,14 @@ document.getElementById("btn-close-all").addEventListener("click", () => {
 document.getElementById("mobile-select").addEventListener("change", e => {
   navigateTo(e.target.value);
 });
+
+let saveTimer = null;
+window.addEventListener("scroll", () => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveReadingPosition, 150);
+}, { passive: true });
+
+window.addEventListener("beforeunload", saveReadingPosition);
 
 // ── Keyboard shortcuts ──
 document.addEventListener("keydown", e => {
@@ -751,7 +847,12 @@ document.addEventListener("mousedown", e => {
 
 // ── Init ──
 buildNav();
-renderChapter(chapterOrder[0]);
+const initialPosition = restoreSavedPosition() || chapterOrder[0];
+if (typeof initialPosition === "string") {
+  renderChapter(initialPosition);
+} else {
+  renderChapter(initialPosition.chapterKey, initialPosition);
+}
 </script>
 </body>
 </html>
